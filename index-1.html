@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101827">
+<title>Puzzle & Quiz Hub</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#0b1220;--panel:#141f32;--panel2:#1b2940;--text:#f5f7fb;--muted:#aab6c8;--accent:#7c8cff;--green:#38d99f;--line:#2a3951}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#1c2b49 0,#0b1220 48%);color:var(--text);font:16px system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+main{max-width:760px;margin:auto;padding:18px 16px 40px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px}.brand{font-size:12px;letter-spacing:2px;color:#b8c5ff;font-weight:800}.score{background:#202d46;border:1px solid var(--line);border-radius:14px;padding:9px 12px;font-weight:800}
+h1{font-size:30px;line-height:1.08;margin:22px 0 8px}.sub{color:var(--muted);margin:0 0 20px}.hero{background:linear-gradient(135deg,#4658b8,#6d4ac8);border-radius:22px;padding:20px;margin:18px 0}.hero h2{margin:0 0 6px;font-size:22px}.hero p{margin:0;color:#e4e7ff;font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.tile{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:17px;text-align:left;color:var(--text);min-height:130px;cursor:pointer}.tile:active,button:active{transform:scale(.98)}.emoji{font-size:30px}.tile strong{display:block;margin:9px 0 4px;font-size:16px}.tile small{color:var(--muted)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:18px;margin-top:16px}.row{display:flex;justify-content:space-between;align-items:center;gap:10px}.muted{color:var(--muted)}button{font:inherit;cursor:pointer}.btn{border:0;background:var(--accent);color:white;padding:12px 16px;border-radius:13px;font-weight:750}.btn.secondary{background:#293954}.btn.green{background:#168c68}.btn:disabled{opacity:.5;cursor:not-allowed}
+.option{display:block;width:100%;text-align:left;background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:13px;border-radius:13px;margin:9px 0}.option.correct{border-color:var(--green)}.option.wrong{border-color:#ff7185}
+input{width:100%;padding:13px;border-radius:12px;border:1px solid var(--line);background:#0d1728;color:white;font:inherit;margin:10px 0}.hidden{display:none!important}.back{background:transparent;border:0;color:#b9c5ff;padding:8px 0}.notice{font-size:12px;color:var(--muted);line-height:1.5}.footer{margin-top:24px;text-align:center;color:#8190a8;font-size:12px}
+@media(min-width:600px){h1{font-size:38px}.tile{min-height:150px}}
+</style>
+</head>
+<body>
+<main>
+ <div class="top"><div class="brand">✦ PUZZLE & QUIZ HUB</div><div class="score">⭐ <span id="points">0</span> points</div></div>
+ <section id="home">
+  <h1>Play. Think.<br>Challenge yourself.</h1>
+  <p class="sub">Quick brain games and daily knowledge challenges.</p>
+  <div class="hero"><h2 id="greeting">Your daily brain workout</h2><p>Small challenges. Big brain energy. Play for free!</p></div>
+  <div class="grid">
+   <button class="tile" onclick="startQuiz()"><span class="emoji">🧠</span><strong>Daily Quiz</strong><small>Test your general knowledge</small></button>
+   <button class="tile" onclick="startNumber()"><span class="emoji">🔢</span><strong>Number Puzzle</strong><small>Find the missing number</small></button>
+   <button class="tile" onclick="startWord()"><span class="emoji">🔤</span><strong>Word Challenge</strong><small>Guess the hidden word</small></button>
+   <button class="tile" onclick="dailyBonus()"><span class="emoji">🎁</span><strong>Daily Bonus</strong><small>One check-in per day</small></button>
+  </div>
+  <div class="panel"><div class="row"><strong>🎯 Your progress</strong><span class="muted" id="streak">0 day streak</span></div><p class="muted" style="margin-bottom:0">Points are saved on this device in this starter version.</p></div>
+  <div class="panel"><strong>🎬 Support the free app</strong><p class="muted">Choose to watch an ad when available. Ads are optional.</p><button class="btn green" onclick="watchAd()">Watch Ad</button><p id="adStatus" class="notice">Ad availability depends on your Monetag account and audience.</p></div>
+ </section>
+ <section id="game" class="hidden">
+  <button class="back" onclick="goHome()">← Back to home</button>
+  <div class="panel"><div class="row"><strong id="gameTitle">Challenge</strong><span class="muted" id="progress"></span></div><div id="gameBody"></div><p id="feedback" class="muted"></p><button id="nextBtn" class="btn hidden" onclick="nextQuestion()">Continue</button></div>
+ </section>
+ <div class="footer">Puzzle & Quiz Hub · Play fairly · Ads are optional</div>
+</main>
+<script>
+const tg = window.Telegram?.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+const $ = id => document.getElementById(id);
+let points = Number(localStorage.getItem('pqh_points') || 0);
+let streak = Number(localStorage.getItem('pqh_streak') || 0);
+let quizIndex = 0, quizScore = 0, currentSet = [], currentAnswer = null, challengeSolved = false;
+function update(){ $('points').textContent=points; $('streak').textContent=streak+' day streak'; }
+function addPoints(n){points+=n;localStorage.setItem('pqh_points',points);update();}
+function goHome(){$('home').classList.remove('hidden');$('game').classList.add('hidden');}
+function openGame(title){$('home').classList.add('hidden');$('game').classList.remove('hidden');$('gameTitle').textContent=title;$('feedback').textContent='';$('nextBtn').classList.add('hidden');}
+function startQuiz(){
+ currentSet=[
+ {q:'Which planet is known as the Red Planet?',a:['Venus','Mars','Jupiter','Mercury'],c:1},
+ {q:'How many sides does a hexagon have?',a:['Five','Six','Seven','Eight'],c:1},
+ {q:'What is the largest ocean on Earth?',a:['Atlantic','Indian','Arctic','Pacific'],c:3},
+ {q:'Which gas do plants absorb from the atmosphere?',a:['Oxygen','Nitrogen','Carbon dioxide','Hydrogen'],c:2},
+ {q:'What is the capital city of Japan?',a:['Seoul','Tokyo','Bangkok','Beijing'],c:1}
+ ];quizIndex=0;quizScore=0;openGame('🧠 Daily Quiz');renderQuiz();
+}
+function renderQuiz(){
+ const item=currentSet[quizIndex];$('progress').textContent=(quizIndex+1)+' / '+currentSet.length;
+ $('gameBody').innerHTML='<h3>'+item.q+'</h3>'+item.a.map((v,i)=>'<button class="option" data-i="'+i+'">'+v+'</button>').join('');
+ document.querySelectorAll('.option').forEach(b=>b.onclick=()=>answerQuiz(Number(b.dataset.i)));
+}
+function answerQuiz(i){
+ const item=currentSet[quizIndex];document.querySelectorAll('.option').forEach((b,j)=>{b.disabled=true;if(j===item.c)b.classList.add('correct');else if(j===i)b.classList.add('wrong')});
+ if(i===item.c){quizScore++;addPoints(5);$('feedback').textContent='Correct! +5 points';}else $('feedback').textContent='Not quite. The correct answer is '+item.a[item.c]+'.';
+ $('nextBtn').classList.remove('hidden');$('nextBtn').textContent=quizIndex===currentSet.length-1?'See result':'Next question';
+}
+function nextQuestion(){quizIndex++;if(quizIndex>=currentSet.length){$('gameBody').innerHTML='<h2>Quiz complete! 🎉</h2><p>You got '+quizScore+' out of '+currentSet.length+' correct.</p>'; $('feedback').textContent='Keep practising and come back tomorrow.';$('nextBtn').classList.add('hidden');return;}renderQuiz();$('feedback').textContent='';$('nextBtn').classList.add('hidden');}
+const puzzles=[{q:'2, 4, 8, 16, ?',a:'32',hint:'Each number doubles.'},{q:'3, 6, 9, 12, ?',a:'15',hint:'Add the same amount each time.'},{q:'1, 1, 2, 3, 5, ?',a:'8',hint:'Add the previous two numbers.'}];
+function startNumber(){currentSet=puzzles;quizIndex=0;openGame('🔢 Number Puzzle');renderNumber();}
+function renderNumber(){challengeSolved=false;let p=currentSet[quizIndex];$('progress').textContent=(quizIndex+1)+' / '+currentSet.length;$('gameBody').innerHTML='<h3>'+p.q+'</h3><input id="answer" inputmode="numeric" placeholder="Your answer"><button class="btn" onclick="checkNumber()">Check answer</button><p class="notice">Hint: '+p.hint+'</p>';$('nextBtn').classList.add('hidden');}
+function checkNumber(){if(challengeSolved)return;let p=currentSet[quizIndex],v=$('answer').value.trim();if(v===p.a){challengeSolved=true;$('feedback').textContent='Correct! +10 points';addPoints(10);$('answer').disabled=true;document.querySelector('#gameBody .btn').disabled=true;$('nextBtn').classList.remove('hidden');$('nextBtn').textContent=quizIndex===currentSet.length-1?'Finish':'Next puzzle';}else $('feedback').textContent='Try again. Hint: '+p.hint;}
+const words=[{w:'PLANET',hint:'A large object that orbits a star.'},{w:'GARDEN',hint:'A place where flowers and plants grow.'},{w:'PUZZLE',hint:'A game that tests your thinking.'}];
+function startWord(){currentSet=words;quizIndex=0;openGame('🔤 Word Challenge');renderWord();}
+function renderWord(){challengeSolved=false;let p=currentSet[quizIndex];$('progress').textContent=(quizIndex+1)+' / '+currentSet.length;$('gameBody').innerHTML='<h3>Unscramble: '+p.w.split('').sort(()=>Math.random()-.5).join(' · ')+'</h3><p class="muted">Hint: '+p.hint+'</p><input id="answer" placeholder="Type the word" maxlength="12"><button class="btn" onclick="checkWord()">Check word</button>';$('nextBtn').classList.add('hidden');}
+function checkWord(){if(challengeSolved)return;let p=currentSet[quizIndex],v=$('answer').value.trim().toUpperCase();if(v===p.w){challengeSolved=true;$('feedback').textContent='Great work! +10 points';addPoints(10);$('answer').disabled=true;document.querySelector('#gameBody .btn').disabled=true;$('nextBtn').classList.remove('hidden');$('nextBtn').textContent=quizIndex===currentSet.length-1?'Finish':'Next word';}else $('feedback').textContent='Not yet. Give it another try.';}
+function nextQuestion(){quizIndex++;if(quizIndex>=currentSet.length){$('gameBody').innerHTML='<h2>Challenge complete! 🎉</h2>'; $('feedback').textContent='Nice work. Come back for more.';$('nextBtn').classList.add('hidden');return;}if($('gameTitle').textContent.includes('Number'))renderNumber();else if($('gameTitle').textContent.includes('Word'))renderWord();else renderQuiz();$('feedback').textContent='';}
+function dailyBonus(){let today=new Date().toISOString().slice(0,10),last=localStorage.getItem('pqh_bonus_date');if(last===today){alert('You already claimed today’s bonus. Come back tomorrow!');return;}localStorage.setItem('pqh_bonus_date',today);streak++;localStorage.setItem('pqh_streak',streak);addPoints(10);alert('Daily bonus claimed: +10 points!');}
+function watchAd(){
+ const zone=''; // Replace with your Monetag MAIN zone ID after creating a TMA SDK tag.
+ const status=$('adStatus');
+ if(!zone){status.textContent='Monetag is not configured yet. Add your main zone ID in the code after approval.';return;}
+ const fn=window['show_'+zone];
+ if(typeof fn!=='function'){status.textContent='Ad SDK is still loading or unavailable. Please try again later.';return;}
+ status.textContent='Loading ad…';
+ fn({ymid:'pqh_'+Date.now(),requestVar:'bonus_button'}).then(result=>{
+   if(result?.reward_event_type==='valued'){addPoints(20);status.textContent='Ad viewed and confirmed. +20 points!';}
+   else status.textContent='Ad closed without a confirmed reward.';
+ }).catch(()=>{status.textContent='No ad is available right now. Please try later.';});
+}
+update();
+</script>
+</body></html>
